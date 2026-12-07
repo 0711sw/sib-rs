@@ -50,8 +50,10 @@
 )]
 
 use anyhow::Context;
-use chrono::{DateTime, NaiveDate, Utc};
 use http::HeaderValue;
+use jiff::Timestamp;
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
 use reqwest::Client;
 use reqwest::header::HeaderMap;
 use serde::Deserialize;
@@ -60,9 +62,13 @@ use std::collections::HashMap;
 use url::Url;
 
 /// High-level product information retrieval.
+mod dates;
 pub mod product_info;
 /// Data models for all SIB block types.
 pub mod schema;
+
+/// The date/time library of sib-rs' public types. jiff 0.2, the same line wasabi re-exports.
+pub use jiff;
 
 /// Trait for SIB block types that provides their URN identifier.
 ///
@@ -91,9 +97,10 @@ pub struct Block {
     /// The block schema version.
     pub block_version: u32,
     /// The date from which this block is valid.
-    pub valid_from: NaiveDate,
+    #[serde(deserialize_with = "dates::required")]
+    pub valid_from: Date,
     /// The timestamp when this block was last updated.
-    pub last_updated: DateTime<Utc>,
+    pub last_updated: Timestamp,
     /// The raw JSON data for this block.
     pub data: Value,
 }
@@ -103,7 +110,8 @@ pub struct Block {
 #[serde(rename_all = "camelCase")]
 pub struct HistoryEntry {
     /// The date when this change became effective.
-    pub effective_date: NaiveDate,
+    #[serde(deserialize_with = "dates::required")]
+    pub effective_date: Date,
     /// The type of history entry (Ignored, Merged, Used).
     pub history_type: HistoryEntryType,
     /// Duration in days until the next change.
@@ -132,7 +140,7 @@ pub struct SibResponse {
     /// The url which has been requested.
     pub url: String,
     /// The lookup date used for the query.
-    pub lookup_date: NaiveDate,
+    pub lookup_date: Date,
     /// The country code used for the query.
     pub country: String,
     /// The language code used for the query.
@@ -140,9 +148,9 @@ pub struct SibResponse {
     /// Timeline of block changes (only populated if compute_timeline was requested).
     pub change_history: Vec<HistoryEntry>,
     /// The earliest update date across all used blocks.
-    pub first_update: Option<NaiveDate>,
+    pub first_update: Option<Date>,
     /// The latest update date across all used blocks.
-    pub last_update: Option<NaiveDate>,
+    pub last_update: Option<Date>,
     /// Any problems encountered during block resolution.
     pub problems: Vec<String>,
     /// Number of entities scanned during resolution.
@@ -210,12 +218,10 @@ impl SibResponse {
                 // This workaround can be removed once rust_decimal's visit_f64 handles
                 // scientific notation or from_str supports it natively.
                 let json = serde_json::to_string(&block.data).with_context(|| {
-                    format!("Failed to serialize {} for {}", D::urn(), &self.url)
+                    format!("Failed to serialize {} for {}", D::urn(), self.url)
                 })?;
                 serde_json::from_str(&json)
-                    .with_context(|| {
-                        format!("Failed to deserialize {} for {}", D::urn(), &self.url)
-                    })
+                    .with_context(|| format!("Failed to deserialize {} for {}", D::urn(), self.url))
                     .map(Some)
             }
             None => Ok(None),
@@ -260,7 +266,7 @@ impl SibResponse {
         Self {
             blocks: HashMap::new(),
             url: String::new(),
-            lookup_date: Utc::now().date_naive(),
+            lookup_date: Timestamp::now().to_zoned(TimeZone::UTC).date(),
             country: "DE".to_owned(),
             language: "de".to_owned(),
             change_history: Vec::new(),
@@ -352,7 +358,7 @@ impl SibResponse {
             block_type: D::urn().to_owned(),
             block_version: 1,
             valid_from: self.lookup_date,
-            last_updated: Utc::now(),
+            last_updated: Timestamp::now(),
             data,
         };
         let _ = self.blocks.insert(D::urn().to_owned(), block);
@@ -367,8 +373,10 @@ struct SibRawResponse {
     language: String,
     blocks: Vec<Block>,
     change_history: Vec<HistoryEntry>,
-    first_update: Option<NaiveDate>,
-    last_update: Option<NaiveDate>,
+    #[serde(default, deserialize_with = "dates::optional")]
+    first_update: Option<Date>,
+    #[serde(default, deserialize_with = "dates::optional")]
+    last_update: Option<Date>,
     problems: Vec<String>,
     num_entities_scanned: u32,
     num_blocks_scanned: u32,
@@ -434,8 +442,7 @@ pub async fn query_sib(
         .map(|block| (block.block_type.clone(), block))
         .collect::<HashMap<String, Block>>();
 
-    let lookup_date = NaiveDate::parse_from_str(&response.lookup_date, "%Y-%m-%d")
-        .context("Failed to parse lookup_date")?;
+    let lookup_date = dates::parse(&response.lookup_date).context("Failed to parse lookup_date")?;
 
     Ok(SibResponse {
         url: original_url,

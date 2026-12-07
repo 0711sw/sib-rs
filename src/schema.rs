@@ -16,7 +16,7 @@
 //! - **Links block**: Entity linking for external system integration
 
 use crate::BlockDescriptor;
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use rust_decimal::Decimal;
 use serde::Deserialize;
 
@@ -94,7 +94,8 @@ pub struct ProductBaseBlock {
     #[serde(default)]
     pub discontinued: bool,
     /// Expected date when stock will no longer be available.
-    pub expected_availability_end: Option<NaiveDate>,
+    #[serde(default, deserialize_with = "crate::dates::optional")]
+    pub expected_availability_end: Option<Date>,
     /// ISO 3166-1 alpha-2 country code of origin.
     pub country_of_origin: Option<String>,
     /// Identifier for grouping product variants.
@@ -130,7 +131,8 @@ pub struct ItemBaseBlock {
     pub batch_number: Option<String>,
     /// Manufacturing date.
     /// Semantic ID: 0173-1#02-AAR972#002
-    pub manufactured_at: Option<NaiveDate>,
+    #[serde(default, deserialize_with = "crate::dates::optional")]
+    pub manufactured_at: Option<Date>,
     /// Version of the hardware supplied with the device.
     /// Semantic ID: 0173-1#02-AAN270#002
     pub hardware_version: Option<String>,
@@ -765,7 +767,8 @@ pub struct ReachRegulations {
     #[serde(default)]
     pub is_subject_to_reach: bool,
     /// Date of last REACH compliance check.
-    pub last_check: Option<NaiveDate>,
+    #[serde(default, deserialize_with = "crate::dates::optional")]
+    pub last_check: Option<Date>,
     /// SCIP database number.
     pub scip_number: Option<String>,
     /// Substances of Very High Concern (SVHC) present in the product.
@@ -1012,11 +1015,14 @@ pub struct ProductLcaBlock {
     /// EPD title (may be translated).
     pub title: Option<String>,
     /// Initial publication date of the EPD.
-    pub published_at: Option<NaiveDate>,
+    #[serde(default, deserialize_with = "crate::dates::optional")]
+    pub published_at: Option<Date>,
     /// Date of the most recent revision of the EPD.
-    pub version_date: Option<NaiveDate>,
+    #[serde(default, deserialize_with = "crate::dates::optional")]
+    pub version_date: Option<Date>,
     /// Validity end date.
-    pub valid_to: Option<NaiveDate>,
+    #[serde(default, deserialize_with = "crate::dates::optional")]
+    pub valid_to: Option<Date>,
     /// Declared unit quantity (optional — some EPDs use only functional unit).
     pub declared_unit_quantity: Option<Decimal>,
     /// Declared unit: PCE, KGM, MTK, MTQ, MTR, KWH, or SET.
@@ -1199,7 +1205,8 @@ pub struct LinksBlock {
     #[serde(default)]
     pub uplinks: Vec<EntityLink>,
     /// Effective date of the links.
-    pub effective_date: Option<NaiveDate>,
+    #[serde(default, deserialize_with = "crate::dates::optional")]
+    pub effective_date: Option<Date>,
 }
 
 impl BlockDescriptor for LinksBlock {
